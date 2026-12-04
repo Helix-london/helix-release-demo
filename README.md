@@ -6,6 +6,9 @@ The approved service answers **no**. The deliberately faulty candidate answers *
 
 [Watch the release workflow](https://github.com/Helix-london/helix-release-demo/actions/workflows/release.yml) · [Inspect the pull request](https://github.com/Helix-london/helix-release-demo/pull/1)
 
+## Verified release
+On 4 December 2026, the Desktop Test Agent passed all six suites on commit `e55227d`: CI, unit, integration, end-to-end, performance and security. The staging security scan reported zero findings across the build inputs and three scanned images. The Test Agent independently checked the scan artifact checksum, source revision and image identities. [Inspect the hosted release and security evidence](https://github.com/Helix-london/helix-release-demo/actions/runs/47400250604).
+
 ## Follow one release
 
 1. **Start at the pull request.** The first revision allowed a partially signed contract through. The required test failed and blocked the merge. [Open the failing checks](https://github.com/Helix-london/helix-release-demo/actions/runs/47376633219).
