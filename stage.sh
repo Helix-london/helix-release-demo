@@ -1,34 +1,18 @@
 #!/usr/bin/env bash
 set -euo pipefail
-image=$1
-start() {
-  docker rm -f handover >/dev/null 2>&1 || true
-  docker run -d --name handover -p 127.0.0.1:18080:8080 -e RELEASE="$1" -e STAGING_CONFIG="$2" "$image" >/dev/null
+# Registry exists only on the disposable runner.
+docker run -d --name registry -p 127.0.0.1:5000:5000 registry:3@sha256:29172d09b5bc18e830ee72cb587f969766f6305b479daacab52575e1bbc27469
+build() {
+  local tag="localhost:5000/helix:$1"
+  docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$tag" "$2" >&2
+  docker push "$tag" >&2
+  docker image inspect --format '{{index .RepoDigests 0}}' "$tag"
 }
-probe() {
-  for attempt in {1..8}; do
-    if curl -fsS --max-time 2 http://localhost:18080/health > health.json &&
-       jq -e --arg release "$1" '.ready and .release == $release' health.json >/dev/null; then
-      cat health.json; echo; return 0
-    fi
-    sleep 1
-  done
-  return 1
-}
-deploy() {
-  local next=$1 config=$2 previous
-  previous=$(docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' handover | sed -n 's/^RELEASE=//p')
-  start "$next" "$config"
-  if probe "$next"; then return 0; fi
-  echo "Health check failed for $next. Restoring $previous."
-  start "$previous" valid
-  probe "$previous" || exit 2
-  return 1
-}
-start baseline valid
-probe baseline
-deploy release-2 valid
-if deploy release-3 invalid; then echo 'Fault injection unexpectedly passed'; exit 1; fi
-curl -fsS http://localhost:18080/handover | tee result.json
-jq -e '.release == "release-2" and .invoice_ready == true' result.json
-echo 'Rollback verified by a fresh business request.'
+GOOD=$(build approved .)
+# Isolate a deliberately faulty image fixture from the application source.
+fixture=$(mktemp -d)
+cp service.py Dockerfile "$fixture/"
+sed -i 's/and all(site/and any(site/' "$fixture/service.py"
+BAD=$(build candidate "$fixture")
+export GOOD BAD
+python3 drill.py

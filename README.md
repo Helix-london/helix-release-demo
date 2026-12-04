@@ -1,15 +1,31 @@
-# HELIX staging release drill
+# HELIX release drill
 
-[Watch the tests and deployment logs](../../actions/workflows/release.yml)
+Two of three sites have signed off. Can the customer be invoiced?
 
-A synthetic handover service unlocks invoicing when every site has signed off. Each push runs three unit tests. A separate GitHub staging job builds the tested revision and serves it in Docker on the runner.
+The approved service answers **no**. The deliberately faulty candidate answers **yes**, even though its health check passes. This GitHub Actions drill uses synthetic site records to detect the wrong answer, restore the approved container and check both invoice outcomes.
 
-The drill deploys a baseline and a healthy second release. It then deploys the same image with deliberately invalid configuration. The HTTP readiness check returns 503. The release script restores the previous release configuration and makes a fresh handover request to verify that release-2 is serving successfully. A green drill means the failed candidate was rejected and recovery passed.
+[Watch the release workflow](https://github.com/Helix-london/helix-release-demo/actions/workflows/release.yml) · [Inspect the pull request](https://github.com/Helix-london/helix-release-demo/pull/1)
 
-Staging lasts for the job. This demonstrates configuration rollback with a single image, on synthetic data. Re-run from Actions or locally with Python, Docker, bash, curl and jq:
+## Follow one release
 
-    python3 -m unittest -v
-    docker build -t helix-handover .
-    bash stage.sh helix-handover
+1. **Start at the pull request.** The first revision allowed a partially signed contract through. The required test failed and blocked the merge. [Open the failing checks](https://github.com/Helix-london/helix-release-demo/actions/runs/47376633219).
+2. **Compare the two images.** On main, the staging job builds the approved service and a separate fault fixture. Each has its own registry digest. The fixture changes the rule from “every site signed” to “any site signed”. [Inspect the build script](stage.sh).
+3. **Read the customer response.** Staging routes a request for two signed sites and one pending site to the candidate. Readiness passes, but the business probe observes the incorrect decision. [Inspect the drill](drill.py).
+4. **Check recovery.** The router switches back to the still-running approved container. A partially signed contract must wait. A fully signed contract must be eligible. Open the run summary for the two image digests, elapsed time and number of unavailable health samples.
 
-The local drill uses a disposable container named handover and port 18080. Run on a disposable Docker host.
+| Contract submitted | Expected after recovery |
+| --- | --- |
+| Signed, signed, pending | Invoice blocked |
+| Signed, signed, signed | Invoice allowed |
+
+Health samples measure HTTP reachability during the drill. Recovery time runs from the candidate traffic switch to verification of both customer outcomes. All traffic stays on a disposable runner. The service evaluates eligibility using synthetic data and never issues invoices.
+
+## Run it
+
+Open **Actions → HELIX staging release drill → Run workflow** and select **main**. The tests run first. The staging job builds, deploys and exercises the two images.
+
+For the unit tests alone, run `python3 -m unittest -v`. To reproduce staging locally, use a disposable Linux Docker host with Python 3, Bash, GNU sed and ports 5000 and 18080–18083 available.
+
+```bash
+GITHUB_SHA=$(git rev-parse HEAD) GITHUB_STEP_SUMMARY=/dev/stdout bash stage.sh
+```

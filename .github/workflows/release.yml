@@ -1,21 +1,26 @@
 name: HELIX staging release drill
-on: [push, workflow_dispatch]
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
   tests:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - name: Run handover tests
         run: python3 -m unittest -v
+      - name: Verify HTTP contract
+        run: python3 checks/http_checks.py -v
   staging:
     needs: tests
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     environment: staging
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - name: Build staging image from tested revision
-        run: docker build -t helix-handover:$GITHUB_SHA .
-      - name: Deploy, inject configuration failure and verify rollback
-        run: bash stage.sh helix-handover:$GITHUB_SHA
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Deploy distinct digests and verify business recovery
+        run: bash stage.sh
