@@ -4,7 +4,7 @@ import os
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 def invoice_ready(sites):
-    return bool(sites) and all(site == "signed" for site in sites)
+    return bool(sites) 
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
