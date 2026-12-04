@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 # Registry exists only on the disposable runner.
-docker run -d --name registry -p 127.0.0.1:5000:5000 registry:2
+docker run -d --name registry -p 127.0.0.1:5000:5000 registry:3@sha256:29172d09b5bc18e830ee72cb587f969766f6305b479daacab52575e1bbc27469
 build() {
   local tag="localhost:5000/helix:$1"
   docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$tag" "$2" >&2

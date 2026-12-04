@@ -1,0 +1,7 @@
+{
+  "ci": ["ruby", "checks/ci.rb"],
+  "unit": ["python3", "-m", "unittest", "-v", "test_service"],
+  "integration": ["python3", "checks/http_checks.py", "-v"],
+  "e2e": ["python3", "checks/remote_e2e.py"],
+  "performance": ["python3", "checks/http_checks.py", "--performance"]
+}

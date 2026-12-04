@@ -10,7 +10,7 @@ def invoice_ready(sites):
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         request = urlsplit(self.path)
-        sites = parse_qs(request.query).get("site", ["signed"] * 3)
+        sites = parse_qs(request.query, keep_blank_values=True).get("site", [])
         paths = {"/health": {"ready": os.getenv("STAGING_CONFIG") == "valid"},
                  "/handover": {"invoice_ready": invoice_ready(sites)}}
         body = paths.get(request.path, {"error": "unknown path"})

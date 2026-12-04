@@ -12,6 +12,7 @@ pending = "/handover?site=signed&site=signed&site=pending"
 complete = "/handover?site=signed&site=signed&site=signed"
 route = 18081
 samples = []
+sample_errors = []
 stop = threading.Event()
 
 def get(port, path):
@@ -35,9 +36,13 @@ class Router(BaseHTTPRequestHandler):
 def sample():
     while not stop.is_set():
         try:
-            samples.append(get(18080, "/health")["ready"])
+            data = get(18080, "/health")
+            samples.append((data["release"], data["ready"]))
         except OSError:
-            samples.append(False)
+            samples.append(("unavailable", False))
+        except Exception as exc:
+            sample_errors.append(str(exc))
+            return
         stop.wait(0.05)
 
 def start(name, port, ref):
@@ -57,6 +62,8 @@ def start(name, port, ref):
     raise RuntimeError("readiness timed out")
 
 def main():
+    if not __debug__:
+        raise RuntimeError("Release checks require Python assertions")
     global route
     good,bad=os.environ["GOOD"],os.environ["BAD"]
     assert good.split("@")[1] != bad.split("@")[1]
@@ -68,28 +75,47 @@ def main():
     try:
         assert get(18080,pending)["invoice_ready"] is False
         start("candidate",18082,bad)
-        previous=route
-        route=18082
+        def promote(port, name):
+            global route
+            previous = route
+            route = port
+            try:
+                deadline = time.monotonic() + 3
+                while (name, True) not in samples:
+                    if time.monotonic() >= deadline:
+                        raise RuntimeError("No availability observation for " + name)
+                    time.sleep(0.01)
+                observed = get(18080, pending)
+                print("Expected mixed-site invoice_ready=false; observed", observed)
+                if observed != {"invoice_ready": False, "release": name}:
+                    raise ValueError("mixed-site contract failed")
+                if get(18080, complete) != {"invoice_ready": True, "release": name}:
+                    raise ValueError("completed contract failed")
+            except Exception:
+                route = previous
+                raise
+        # A healthy candidate stays promoted; the next one must be rejected.
+        start("stable",18083,good)
+        promote(18083,"stable")
+        assert route == 18083
         switched=time.monotonic()
         try:
-            assert get(18080,"/health")["ready"]
-            observed=get(18080,pending)
-            print("Candidate: expected invoice_ready=false, observed",observed)
-            if observed != {"invoice_ready":True,"release":"candidate"}:
-                raise RuntimeError("Expected synthetic regression did not occur")
-        finally:
-            route=previous
-        assert get(18080,pending)=={"invoice_ready":False,"release":"approved"}
-        assert get(18080,complete)=={"invoice_ready":True,"release":"approved"}
+            promote(18082,"candidate")
+        except ValueError as exc:
+            assert str(exc) == "mixed-site contract failed"
+        else:
+            raise RuntimeError("Expected synthetic regression did not occur")
+        assert get(18080,pending)=={"invoice_ready":False,"release":"stable"}
+        assert get(18080,complete)=={"invoice_ready":True,"release":"stable"}
         elapsed=time.monotonic()-switched
     finally:
         stop.set()
         watcher.join()
         server.shutdown()
-    assert samples and all(samples)
+    assert not sample_errors and samples and all(ok for _,ok in samples)
     report=(f"Faulty candidate {bad}\n\nRestored unchanged container {good}\n\n"
             f"Candidate traffic switch to verified recovery: {elapsed:.3f}s. "
-            f"Unavailable health samples: {samples.count(False)}/{len(samples)}. "
+            f"Unavailable health samples: {sum(not ok for _,ok in samples)}/{len(samples)}. "
             "Fresh mixed-site request blocked; fully signed contract allowed.")
     print(report)
     with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as out:
