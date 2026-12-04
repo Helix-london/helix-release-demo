@@ -1,0 +1,21 @@
+"""Small synthetic site-handover service used to exercise release checks."""
+import json
+import os
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+def invoice_ready(sites):
+    return bool(sites) and all(site == "signed" for site in sites)
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        paths = {"/health": {"ready": os.getenv("STAGING_CONFIG") == "valid"},
+                 "/handover": {"invoice_ready": invoice_ready(["signed"] * 3)}}
+        body = paths.get(self.path, {"error": "unknown path"})
+        status = 404 if self.path not in paths else 503 if body.get("ready") is False else 200
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(json.dumps(dict(body, release=os.environ["RELEASE"])).encode())
+
+if __name__ == "__main__":
+    HTTPServer(("0.0.0.0", 8080), Handler).serve_forever()
