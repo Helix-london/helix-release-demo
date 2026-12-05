@@ -55,7 +55,7 @@ def start(name, port, ref):
         try:
             if get(port,"/health") == {"ready":True,"release":name}:
                 print(name,ref,actual,flush=True)
-                return
+                return actual
         except OSError:
             pass
         time.sleep(0.1)
@@ -71,6 +71,7 @@ def main():
     server=ThreadingHTTPServer(("127.0.0.1",18080),Router)
     threading.Thread(target=server.serve_forever,daemon=True).start()
     watcher=threading.Thread(target=sample)
+    stable_image_id = None
     elapsed = None
     watcher.start()
     try:
@@ -89,21 +90,22 @@ def main():
                 observed = get(18080, pending)
                 print("Expected mixed-site invoice_ready=false; observed", observed)
                 if observed != {"invoice_ready": False, "release": name}:
-                    raise ValueError("mixed-site contract failed")
+                    raise ValueError("mixed-site contract failed", observed)
                 if get(18080, complete) != {"invoice_ready": True, "release": name}:
                     raise ValueError("completed contract failed")
             except Exception:
                 route = previous
                 raise
         # A healthy candidate stays promoted; the next one must be rejected.
-        start("stable",18083,good)
+        stable_image_id = start("stable",18083,good)
         promote(18083,"stable")
         assert route == 18083
         switched=time.monotonic()
         try:
             promote(18082,"candidate")
         except ValueError as exc:
-            assert str(exc) == "mixed-site contract failed"
+            assert exc.args == ("mixed-site contract failed", {"invoice_ready": True, "release": "candidate"})
+            assert exc.args[1]["invoice_ready"] is True
         else:
             raise RuntimeError("Expected synthetic regression did not occur")
         assert get(18080,pending)=={"invoice_ready":False,"release":"stable"}
@@ -119,6 +121,9 @@ def main():
             f"Stable image: {good}",
             f"Unavailable health samples: {unavailable}/{len(samples)}.",
         ]
+        if stable_image_id:
+            detail.append(f"Verified container: stable · image ID {stable_image_id}")
+        detail.append(f"Candidate ready samples: {samples.count(('candidate', True))}.")
         if sample_errors:
             detail.append("Health sampler error: " + ", ".join(sample_errors))
         if elapsed is None:
@@ -131,8 +136,9 @@ def main():
             ])
         report = "\n\n".join(detail)
         print(report)
-        with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
-            print("## Recovery evidence\n", report, file=out)
+        if summary_path := os.environ.get("GITHUB_STEP_SUMMARY"):
+            with open(summary_path, "a") as out:
+                print("## Recovery evidence\n", report, file=out)
     if sample_errors or not samples or unavailable:
         raise RuntimeError("Health sampling failed. See recovery evidence.")
 

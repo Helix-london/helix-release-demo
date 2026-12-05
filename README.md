@@ -21,7 +21,7 @@ On 4 December 2026, the Desktop Test Agent passed all six suites on commit `e552
 | Signed, signed, pending | Invoice blocked |
 | Signed, signed, signed | Invoice allowed |
 
-Health samples measure HTTP reachability during the drill. Recovery time runs from the candidate traffic switch to verification of both customer outcomes. All traffic stays on a disposable runner. The service evaluates eligibility using synthetic data and never issues invoices.
+Health samples measure HTTP reachability and reported readiness during the drill. Recovery time runs from the candidate traffic switch to verification of both customer outcomes. All traffic stays on a disposable runner. The service evaluates eligibility using synthetic data and never issues invoices.
 
 ## Run it
 
