@@ -19,6 +19,16 @@ def get(port, path):
     with urlopen(f"{HOST}:{port}{path}", timeout=2) as reply:
         return json.load(reply)
 
+def read_signal(response, field, release):
+    """Require the response schema and release identity before trusting a probe."""
+    if (not isinstance(response, dict)
+            or set(response) != {"release", field}
+            or response["release"] != release
+            or type(response[field]) is not bool):
+        raise RuntimeError(f"Invalid {field} response for {release}: {response!r}")
+    return response[field]
+
+
 class Router(BaseHTTPRequestHandler):
     def do_GET(self):
         try:
@@ -37,7 +47,10 @@ def sample():
     while not stop.is_set():
         try:
             data = get(18080, "/health")
-            samples.append((data["release"], data["ready"]))
+            release = data["release"]
+            if release not in ("approved", "stable", "candidate"):
+                raise RuntimeError(f"Unexpected sampled release: {release!r}")
+            samples.append((release, read_signal(data, "ready", release)))
         except OSError:
             samples.append(("unavailable", False))
         except Exception as exc:
@@ -51,11 +64,18 @@ def start(name, port, ref):
     expected = subprocess.check_output(["docker","image","inspect","--format","{{.Id}}",ref],text=True).strip()
     actual = subprocess.check_output(["docker","inspect","--format","{{.Image}}",name],text=True).strip()
     assert actual == expected
+    revision = subprocess.check_output(
+        ["docker", "image", "inspect", "--format",
+         '{{index .Config.Labels "org.opencontainers.image.revision"}}', actual],
+        text=True,
+    ).strip()
+    if revision != os.environ["GITHUB_SHA"]:
+        raise RuntimeError(f"{name} image revision {revision!r} does not match the checkout")
     for _ in range(40):
         try:
-            if get(port,"/health") == {"ready":True,"release":name}:
+            if read_signal(get(port, "/health"), "ready", name):
                 print(name,ref,actual,flush=True)
-                return
+                return actual
         except OSError:
             pass
         time.sleep(0.1)
@@ -71,9 +91,11 @@ def main():
     server=ThreadingHTTPServer(("127.0.0.1",18080),Router)
     threading.Thread(target=server.serve_forever,daemon=True).start()
     watcher=threading.Thread(target=sample)
+    stable_image_id = None
+    elapsed = None
     watcher.start()
     try:
-        assert get(18080,pending)["invoice_ready"] is False
+        assert not read_signal(get(18080, pending), "invoice_ready", "approved")
         start("candidate",18082,bad)
         def promote(port, name):
             global route
@@ -87,39 +109,59 @@ def main():
                     time.sleep(0.01)
                 observed = get(18080, pending)
                 print("Expected mixed-site invoice_ready=false; observed", observed)
-                if observed != {"invoice_ready": False, "release": name}:
-                    raise ValueError("mixed-site contract failed")
-                if get(18080, complete) != {"invoice_ready": True, "release": name}:
+                if read_signal(observed, "invoice_ready", name):
+                    raise ValueError("mixed-site contract failed", observed)
+                if not read_signal(get(18080, complete), "invoice_ready", name):
                     raise ValueError("completed contract failed")
             except Exception:
                 route = previous
                 raise
         # A healthy candidate stays promoted; the next one must be rejected.
-        start("stable",18083,good)
+        stable_image_id = start("stable",18083,good)
         promote(18083,"stable")
         assert route == 18083
         switched=time.monotonic()
         try:
             promote(18082,"candidate")
         except ValueError as exc:
-            assert str(exc) == "mixed-site contract failed"
+            assert exc.args == ("mixed-site contract failed", {"invoice_ready": True, "release": "candidate"})
+            assert exc.args[1]["invoice_ready"] is True
         else:
             raise RuntimeError("Expected synthetic regression did not occur")
-        assert get(18080,pending)=={"invoice_ready":False,"release":"stable"}
-        assert get(18080,complete)=={"invoice_ready":True,"release":"stable"}
+        assert not read_signal(get(18080, pending), "invoice_ready", "stable")
+        assert read_signal(get(18080, complete), "invoice_ready", "stable")
         elapsed=time.monotonic()-switched
     finally:
         stop.set()
         watcher.join()
         server.shutdown()
-    assert not sample_errors and samples and all(ok for _,ok in samples)
-    report=(f"Faulty candidate {bad}\n\nRestored unchanged container {good}\n\n"
-            f"Candidate traffic switch to verified recovery: {elapsed:.3f}s. "
-            f"Unavailable health samples: {sum(not ok for _,ok in samples)}/{len(samples)}. "
-            "Fresh mixed-site request blocked; fully signed contract allowed.")
-    print(report)
-    with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as out:
-        print("## Recovery evidence\n",report,file=out)
+        unavailable = sum(not ready for _, ready in samples)
+        detail = [
+            f"Source revision: {os.environ.get('GITHUB_SHA', 'unspecified')}",
+            f"Candidate image: {bad}",
+            f"Stable image: {good}",
+            f"Unavailable health samples: {unavailable}/{len(samples)}.",
+        ]
+        if stable_image_id:
+            detail.append(f"Verified container: stable · image ID {stable_image_id}")
+        detail.append(f"Candidate ready samples: {samples.count(('candidate', True))}.")
+        if sample_errors:
+            detail.append("Health sampler error: " + ", ".join(sample_errors))
+        if elapsed is None:
+            detail.append("Business recovery was not verified. See the failed check in the job log.")
+        else:
+            detail.extend([
+                "Traffic returned to the previous stable container.",
+                "Fresh requests confirmed the mixed-site contract was blocked and the fully signed contract was allowed.",
+                f"Candidate traffic switch to verified recovery: {elapsed:.3f}s.",
+            ])
+        report = "\n\n".join(detail)
+        print(report)
+        if summary_path := os.environ.get("GITHUB_STEP_SUMMARY"):
+            with open(summary_path, "a") as out:
+                print("## Recovery evidence\n", report, file=out)
+    if sample_errors or not samples or unavailable:
+        raise RuntimeError("Health sampling failed. See recovery evidence.")
 
 if __name__=="__main__":
     main()
