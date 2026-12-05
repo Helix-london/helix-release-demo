@@ -2,7 +2,7 @@
 
 Two of three sites have signed off. Can the customer be invoiced?
 
-The approved service answers **no**. The deliberately faulty candidate answers **yes**, even though its health check passes. This GitHub Actions drill uses synthetic site records to detect the wrong answer, restore the approved container and check both invoice outcomes.
+The approved service answers **no**. The deliberately faulty candidate answers **yes**, even though its health check passes. This GitHub Actions drill uses synthetic site records to detect the wrong answer, return traffic to the previous stable container and check both invoice outcomes.
 
 [Watch the release workflow](https://github.com/Helix-london/helix-release-demo/actions/workflows/release.yml) · [Inspect the pull request](https://github.com/Helix-london/helix-release-demo/pull/1)
 
@@ -14,7 +14,7 @@ On 4 December 2026, the Desktop Test Agent passed all six suites on commit `e552
 1. **Start at the pull request.** The first revision allowed a partially signed contract through. The required test failed and blocked the merge. [Open the failing checks](https://github.com/Helix-london/helix-release-demo/actions/runs/47376633219).
 2. **Compare the two images.** On main, the staging job builds the approved service and a separate fault fixture. Each has its own registry digest. The fixture changes the rule from “every site signed” to “any site signed”. [Inspect the build script](stage.sh).
 3. **Read the customer response.** Staging routes a request for two signed sites and one pending site to the candidate. Readiness passes, but the business probe observes the incorrect decision. [Inspect the drill](drill.py).
-4. **Check recovery.** The router switches back to the still-running approved container. A partially signed contract must wait. A fully signed contract must be eligible. Open the run summary for the two image digests, elapsed time and number of unavailable health samples.
+4. **Check recovery.** The router returns traffic to the previous stable container, which is still running the approved image digest. Fresh requests verify both invoice decisions. A partially signed contract must wait. A fully signed contract must be eligible. Open the run summary for the two image digests, elapsed time and number of unavailable health samples.
 
 | Contract submitted | Expected after recovery |
 | --- | --- |

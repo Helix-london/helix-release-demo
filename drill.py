@@ -71,6 +71,7 @@ def main():
     server=ThreadingHTTPServer(("127.0.0.1",18080),Router)
     threading.Thread(target=server.serve_forever,daemon=True).start()
     watcher=threading.Thread(target=sample)
+    elapsed = None
     watcher.start()
     try:
         assert get(18080,pending)["invoice_ready"] is False
@@ -112,14 +113,28 @@ def main():
         stop.set()
         watcher.join()
         server.shutdown()
-    assert not sample_errors and samples and all(ok for _,ok in samples)
-    report=(f"Faulty candidate {bad}\n\nRestored unchanged container {good}\n\n"
-            f"Candidate traffic switch to verified recovery: {elapsed:.3f}s. "
-            f"Unavailable health samples: {sum(not ok for _,ok in samples)}/{len(samples)}. "
-            "Fresh mixed-site request blocked; fully signed contract allowed.")
-    print(report)
-    with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as out:
-        print("## Recovery evidence\n",report,file=out)
+        unavailable = sum(not ready for _, ready in samples)
+        detail = [
+            f"Candidate image: {bad}",
+            f"Stable image: {good}",
+            f"Unavailable health samples: {unavailable}/{len(samples)}.",
+        ]
+        if sample_errors:
+            detail.append("Health sampler error: " + ", ".join(sample_errors))
+        if elapsed is None:
+            detail.append("Business recovery was not verified. See the failed check in the job log.")
+        else:
+            detail.extend([
+                "Traffic returned to the previous stable container.",
+                "Fresh requests confirmed the mixed-site contract was blocked and the fully signed contract was allowed.",
+                f"Candidate traffic switch to verified recovery: {elapsed:.3f}s.",
+            ])
+        report = "\n\n".join(detail)
+        print(report)
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
+            print("## Recovery evidence\n", report, file=out)
+    if sample_errors or not samples or unavailable:
+        raise RuntimeError("Health sampling failed. See recovery evidence.")
 
 if __name__=="__main__":
     main()
