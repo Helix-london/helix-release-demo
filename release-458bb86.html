@@ -1,0 +1,36 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HELIX CI/CD · Healthy service. Wrong invoice.</title>
+<meta property="og:title" content="HELIX CI/CD · Healthy service. Wrong invoice."><meta property="og:description" content="How a staging check caught an incorrect invoice decision and returned traffic to the previous stable container. Six verified suites."><meta property="og:type" content="website"><meta property="og:image" content="https://helix-london.github.io/helix-release-demo/cover.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="628">
+<meta property="og:url" content="https://helix-london.github.io/helix-release-demo/release-458bb86.html"><meta property="og:site_name" content="HELIX London"><meta property="og:image:type" content="image/png"><meta name="description" content="Explore the HELIX CI/CD staging demo, verified rollback and six-suite test results."><style>
+* { box-sizing: border-box }
+body { margin: 0; background: #f6f5f1; color: #193437; font: 18px/1.5 -apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif }
+main { max-width: 1000px; margin: auto; padding: clamp(20px,5vw,54px) }
+header, .evidence { display:flex; flex-wrap:wrap; gap:8px 16px; justify-content:space-between; font-size:15px }
+header { align-items:center }
+header strong { letter-spacing:.08em }
+h1 { font-size:clamp(44px,6vw,76px); line-height:1.02; letter-spacing:-.045em; margin:34px 0 16px }
+.intro { font-size:clamp(18px,2vw,22px); max-width:650px }
+ol { list-style:none; padding:0; display:grid; grid-template-columns:repeat(3,1fr); background:#193437; color:white; border-radius:14px; overflow:hidden; margin:28px 0 14px }
+li { padding:20px 22px }
+li + li { border-left:1px solid #476164 }
+li span { display:block; color:#c4dbd5; font-size:14px; margin-bottom:4px }
+section { border-top:1px solid #bac5c1; margin-top:28px; padding-top:22px }
+h2 { margin:0; line-height:1.2; font-size:30px }
+section p { max-width:72ch }
+a { color:inherit; display:inline-block; padding:10px 0; margin-right:24px; text-underline-offset:4px }
+@media(max-width:620px) {
+ ol { grid-template-columns:1fr }
+ li { padding:11px 16px }
+ li + li { border-left:0; border-top:1px solid #476164 }
+ h1 { margin-top:24px }
+}
+</style></head><body><main>
+<header><strong>HELIX / LONDON</strong><span>Release engineering</span></header>
+<h1>Healthy service.<br>Wrong invoice.</h1>
+<p class="intro">A staging release passed its health check and marked a contract ready to invoice one site too early.</p>
+<ol aria-label="Staging drill sequence"><li><span>01 · Deploy</span><strong>Candidate healthy</strong></li><li><span>02 · Verify</span><strong>Fault detected</strong></li><li><span>03 · Restore</span><strong>Rollback verified</strong></li></ol>
+<div class="evidence"><strong>6 / 6 suites passed</strong><span>5 Dec 2026 · <code>458bb86</code></span></div>
+<section><h2>Inside the release drill</h2>
+<p>Two of three sites had signed off. The candidate allowed invoicing. The business check caught the error and returned traffic to the previous stable container, still running the approved image.</p>
+<p>The drill checked the running images against their source revision and required each response to identify the serving release. Two fresh requests verified recovery. The contract with one site pending stayed blocked. The contract with all three sites signed was eligible to invoice.</p>
+<a href="https://github.com/Helix-london/helix-release-demo/actions/runs/47512911347">Inspect the staging run ↗</a><a href="https://github.com/Helix-london/helix-release-demo/tree/458bb863563cecd7012d1d58a474c7802d169ac5">View the tested source ↗</a>
+</section></main></body></html>
